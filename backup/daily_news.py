@@ -263,11 +263,18 @@ def main():
             a, b = prompt.find("## اختيار الخبر"), prompt.find("## المصادر")
             prompt = prompt[:a] + rules + prompt[b:]
         prompt = prompt.replace("{TODAY}", now.strftime("%Y-%m-%d")).replace("{WEEKDAY}", days[now.weekday()]).replace("{RECENT}", recent).replace("{FRI}", ["قصة اختراق", "مصطلح أمني", "خرافة ولا حقيقة؟"][int(now.strftime("%V")) % 3]).replace("{WEEK}", now.strftime("%V") + (" زوجي، يعني طبّقها هالأسبوع" if int(now.strftime("%V")) % 2 == 0 else " فردي، يعني لا تطبّقها هالأسبوع"))
+        approved_path = os.path.join(ROOT, "team", "approved.md")
+        approved = open(approved_path, encoding="utf-8").read().strip() if os.path.exists(approved_path) else ""
+        if approved:
+            prompt += "\n\n## قواعد معتمدة إضافية من صاحب القناة (إلزامية، تطبّق فوق كل ما سبق، وعند التعارض الأحدث يغلب)\n" + approved
         data, links = ask_gemini(prompt)
         if URGENT and (not data.get("urgent") or "post" not in data):
             print("ما فيه خبر عاجل اليوم")
             return
-        data, reviewed = review(data, prompt[prompt.find("## الشرائح"):prompt.find("## المخرج")])
+        rules = prompt[prompt.find("## الشرائح"):prompt.find("## المخرج")]
+        if approved:
+            rules += "\n\n## قواعد معتمدة إضافية (إلزامية)\n" + approved
+        data, reviewed = review(data, rules)
 
     post = data["post"]
     post["slug"] = re.sub(r"[^a-z0-9_]", "_", post.get("slug", "post").lower())[:40] or "post"
