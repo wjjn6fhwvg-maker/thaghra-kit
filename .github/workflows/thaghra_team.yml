@@ -4,12 +4,13 @@ on:
   schedule:
     - cron: "0 23 * * *"     # كل يوم 2:00 الفجر بتوقيت الرياض: ملاحظات الفريق
     - cron: "43 9 * * 0"     # الأحد 12:43 الظهر بتوقيت الرياض: تقرير الأسبوع على تليجرام
+    - cron: "17 10 1 * *"    # أول كل شهر 1:17 الظهر بتوقيت الرياض: تقرير الشهر على تليجرام
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily = ملاحظات اليوم، weekly = تقرير الأسبوع"
+        description: "daily = ملاحظات اليوم، weekly = تقرير الأسبوع، monthly = تقرير الشهر"
         type: choice
-        options: [daily, weekly]
+        options: [daily, weekly, monthly]
         default: daily
 
 permissions:
@@ -45,7 +46,7 @@ jobs:
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MODE: ${{ (github.event.schedule == '43 9 * * 0' || inputs.mode == 'weekly') && 'weekly' || 'daily' }}
+          MODE: ${{ (github.event.schedule == '17 10 1 * *' || inputs.mode == 'monthly') && 'monthly' || (github.event.schedule == '43 9 * * 0' || inputs.mode == 'weekly') && 'weekly' || 'daily' }}
         run: python team/team.py "$MODE"
 
       - name: احفظ السجل

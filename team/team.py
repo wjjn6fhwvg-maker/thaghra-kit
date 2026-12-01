@@ -16,6 +16,7 @@ import daily_news as dn  # نستخدم نفس دوال Gemini والأخبار 
 LOG = os.path.join(HERE, "log.md")
 DECISIONS = os.path.join(HERE, "decisions.md")
 WEEKLY = os.path.join(HERE, "weekly")
+MONTHLY = os.path.join(HERE, "monthly")
 
 
 def read(p, limit=None):
@@ -131,10 +132,43 @@ def weekly():
     print(report)
 
 
+def monthly():
+    """تقرير آخر الشهر: يلخّص تقارير الأسابيع + منشورات الشهر + القرارات، ويعطي خطة للشهر الجاي.
+    اقتراحات بس، ما يلمس القناة. يوصل تليجرام ويتحفظ في team/monthly/."""
+    now = dn.riyadh_now()
+    start = (now - datetime.timedelta(days=32)).strftime("%Y-%m-%d")
+    # منشورات الشهر من مجلد media (بدون تكرار النسخ v2/v3)
+    bases = sorted({re.sub(r"_v\d+$", "", os.path.basename(d)) for d in glob.glob(os.path.join(ROOT, "media", "*"))})
+    posts = [b for b in bases if b[:10] >= start]
+    post_list = "\n".join(f"- {b[:10]}: {b[11:].replace('_', ' ')}" for b in posts) or "ما فيه منشورات هالشهر"
+    # تقارير الأسابيع هالشهر
+    weeklies = [f"### تقرير {os.path.basename(f)[:10]}\n{read(f)}"
+                for f in sorted(glob.glob(os.path.join(WEEKLY, "*.md"))) if os.path.basename(f)[:10] >= start]
+    weekly_txt = "\n\n".join(weeklies) or "ما فيه تقارير أسبوع هالشهر."
+    ask = ("أنت مدير «فريق تطوير ثغرة». هذي تقارير الأسابيع ومنشورات الشهر كامل. اكتب «تقرير الشهر» لصاحب القناة بلهجة سعودية بسيطة ومختصرة، بهالترتيب بالضبط:\n"
+           f"📅 تقرير شهر ثغرة ({start} إلى {now.strftime('%Y-%m-%d')})\n"
+           "1) 📦 نظرة عامة: كم منشور نزل الشهر، ووش أكثر المواضيع والتطبيقات اللي تكررت. ونبّه بصراحة لو تطبيق أو موضوع واحد طاغي على البقية (عشان التنويع).\n"
+           "2) 📈 أهم 3 أشياء تحسّنت هالشهر (اعتمد على القرارات المعتمدة تحت).\n"
+           "3) ⚠️ أهم 3 مشاكل أو أنماط تكررت وتحتاج حل (من تقارير الأسابيع).\n"
+           "4) 🎯 خطة الشهر الجاي: 3 أهداف واضحة وقابلة للتطبيق.\n"
+           "5) 🧱 وش نخلي زي ما هو (اللي ماشي صح).\n"
+           "وفي الآخر سطر: «قل لـ Claude: اعتمد الهدف 1 و 2 (مثلاً) وهو يطبقها».\n"
+           "لا تخترع أرقام مشاهدات أو أداء، ما عندنا. ركّز على المحتوى والتنويع. لا تكرر نفس النقطة بصيغتين. بدون مقدمات.\n\n"
+           "قرارات صاحب القناة:\n" + (read(DECISIONS) or "ما فيه") +
+           "\n\nمنشورات الشهر:\n" + post_list +
+           "\n\nتقارير الأسابيع هالشهر:\n" + weekly_txt[-40000:])
+    report = gemini([{"text": ask}])
+    os.makedirs(MONTHLY, exist_ok=True)
+    open(os.path.join(MONTHLY, f"{now.strftime('%Y-%m')}.md"), "w", encoding="utf-8").write(report)
+    if os.environ.get("TELEGRAM_BOT_TOKEN"):
+        dn.send_text("📅 " + report)
+    print(report)
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
     try:
-        weekly() if mode == "weekly" else daily()
+        {"weekly": weekly, "monthly": monthly}.get(mode, daily)()
     except Exception as e:
         if os.environ.get("TELEGRAM_BOT_TOKEN"):
             try:
