@@ -65,7 +65,8 @@ FEEDS = [
 GNEWS_AR = ["الهيئة الوطنية للأمن السيبراني", "هيئة الاتصالات والفضاء والتقنية", "البنك المركزي السعودي ساما احتيال",
             "واس الأمن السيبراني", "سدايا", "هيئة الحكومة الرقمية", "أبشر تحذير", "وزارة الداخلية احتيال",
             "stc تحذير احتيال", "موبايلي احتيال", "زين السعودية احتيال", "تحذير احتيال بنك السعودية",
-            "مسبار تقنية", "فتبينوا تقنية", "واتساب ميزة جديدة", "تحديث آيفون أمني"]
+            "مسبار تقنية", "فتبينوا تقنية", "واتساب ميزة جديدة", "تحديث آيفون أمني",
+            "site:alarabiya.net تقنية", "site:alarabiya.net أمن سيبراني احتيال"]
 GNEWS_EN = ["site:apple.com security", "Apple Security Releases", "Android Security Bulletin", "site:blog.google security",
             "Microsoft security update", "Samsung security update", "site:about.fb.com", "site:blog.whatsapp.com",
             "site:openai.com", "site:newsroom.tiktok.com", "site:newsroom.snap.com", "X Safety",
