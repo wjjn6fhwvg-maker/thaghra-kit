@@ -9,7 +9,7 @@
 
 التشغيل:  python team/team.py daily   أو   python team/team.py weekly
 """
-import os, sys, json, glob, base64, datetime, re, urllib.request
+import os, sys, json, glob, base64, datetime, re, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,19 +30,24 @@ def read(p, limit=None):
     return t[-limit:] if limit else t
 
 
-def gemini(parts):
-    """طلب لـ Gemini بنص وصور (لو فيه)."""
+def gemini(parts, tries=4):
+    """طلب لـ Gemini بنص وصور (لو فيه).
+    مع إعادة محاولة تلقائية: لو تزحّمت سيرفرات جوجل (503) أو انقطع الاتصال، يعيد الكرّة
+    على كل الموديلات عدة مرات بانتظار متصاعد بدل ما يستسلم من أول مرة."""
     key = os.environ["GEMINI_API_KEY"]
     models = [m for m in [os.environ.get("GEMINI_MODEL"), "gemini-3.8-flash", "gemini-flash-latest", "gemini-flash-lite-latest"] if m]
     errs = []
-    for model in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
-        try:
-            res = dn.http_json(url, {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": 0.6, "maxOutputTokens": 8192}})
-            return "".join(p.get("text", "") for p in res["candidates"][0]["content"]["parts"]).strip()
-        except Exception as e:
-            errs.append(f"{model}: {str(e)[:120]}")
-    raise RuntimeError("Gemini رفض الطلب:\n" + "\n".join(errs))
+    for attempt in range(tries):
+        for model in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={key}"
+            try:
+                res = dn.http_json(url, {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": 0.6, "maxOutputTokens": 8192}})
+                return "".join(p.get("text", "") for p in res["candidates"][0]["content"]["parts"]).strip()
+            except Exception as e:
+                errs.append(f"[محاولة {attempt + 1}] {model}: {str(e)[:120]}")
+        if attempt < tries - 1:
+            time.sleep(min(60, 10 * (2 ** attempt)))  # انتظار متصاعد: 10 ثم 20 ثم 40 ثانية قبل إعادة المحاولة
+    raise RuntimeError("Gemini رفض الطلب بعد عدة محاولات:\n" + "\n".join(errs[-8:]))
 
 
 def recent_posts(days=7):
@@ -113,17 +118,25 @@ def daily():
     news = dn.rss_news(days=7, per_feed=3)[:15000]
     out = {}
     img_parts = [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}} for b in images]
+
+    def office(role, text, imgs=None):
+        """يشغّل مكتب واحد. لو فشل بعد كل المحاولات، ما يوقف باقي المكاتب — يسجّل إنه تعذّر ويكمل."""
+        try:
+            out[role] = gemini([{"text": text}] + (imgs or []))
+        except Exception as e:
+            out[role] = f"(تعذّر هذا المكتب هالمرة، والبقية كملوا عادي: {str(e)[:100]})"
+
     # 🏢 مكتب المحتوى
-    out["المراجع"] = gemini([{"text": ctx + "\n\n" + ROLES["المراجع"] + "\n\n## منشورات الأسبوع\n" + posts}] + img_parts)
-    out["المدقق اللغوي"] = gemini([{"text": ctx + "\n\n" + ROLES["المدقق اللغوي"] + "\n\n## منشورات الأسبوع\n" + posts}])
-    out["مدقق الدقة والسلامة"] = gemini([{"text": ctx + "\n\n" + ROLES["مدقق الدقة والسلامة"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع من مصادرنا\n" + news}])
+    office("المراجع", ctx + "\n\n" + ROLES["المراجع"] + "\n\n## منشورات الأسبوع\n" + posts, img_parts)
+    office("المدقق اللغوي", ctx + "\n\n" + ROLES["المدقق اللغوي"] + "\n\n## منشورات الأسبوع\n" + posts)
+    office("مدقق الدقة والسلامة", ctx + "\n\n" + ROLES["مدقق الدقة والسلامة"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع من مصادرنا\n" + news)
     # 🏢 مكتب النمو
-    out["خبير النمو"] = gemini([{"text": ctx + "\n\n" + ROLES["خبير النمو"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع\n" + news}])
-    out["محلل المنافسين"] = gemini([{"text": ctx + "\n\n" + ROLES["محلل المنافسين"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع\n" + news}])
+    office("خبير النمو", ctx + "\n\n" + ROLES["خبير النمو"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع\n" + news)
+    office("محلل المنافسين", ctx + "\n\n" + ROLES["محلل المنافسين"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع\n" + news)
     # 🏢 مكتب الأفكار
-    out["الباحث"] = gemini([{"text": ctx + "\n\n" + ROLES["الباحث"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع من مصادرنا\n" + news}])
+    office("الباحث", ctx + "\n\n" + ROLES["الباحث"] + "\n\n## منشورات الأسبوع\n" + posts + "\n\n## أخبار الأسبوع من مصادرنا\n" + news)
     prev = "\n\n".join(f"### {k}\n{v}" for k, v in out.items())
-    out["المطوّر"] = gemini([{"text": ctx + "\n\n" + ROLES["المطوّر"] + "\n\n## ملاحظات كل المكاتب اليوم\n" + prev}])
+    office("المطوّر", ctx + "\n\n" + ROLES["المطوّر"] + "\n\n## ملاحظات كل المكاتب اليوم\n" + prev)
     entry = f"\n\n## {now.strftime('%Y-%m-%d')}\n" + "".join(f"\n### {k}\n{v}\n" for k, v in out.items())
     if not os.path.exists(LOG):
         open(LOG, "w", encoding="utf-8").write("# سجل فريق تطوير ثغرة\nكل يوم الساعة 2 الفجر. اقتراحات بس، ولا شي يتطبق إلا بموافقة صاحب القناة يوم الأحد.\n")
@@ -199,7 +212,9 @@ if __name__ == "__main__":
     try:
         {"weekly": weekly, "monthly": monthly}.get(mode, daily)()
     except Exception as e:
-        if os.environ.get("TELEGRAM_BOT_TOKEN"):
+        # الفريق اليومي يشتغل بصمت: ما يرسل تليجرام أبداً، لا نجاح ولا خطأ.
+        # ننبّهك بالخطأ فقط للتقارير اللي تهمك (الشهري/الأسبوعي) عشان ما تتفاجأ إنها ما وصلت.
+        if mode != "daily" and os.environ.get("TELEGRAM_BOT_TOKEN"):
             try:
                 dn.send_text(f"❌ فريق تطوير ثغرة ما قدر يشتغل ({mode}):\n{e}")
             except Exception:
