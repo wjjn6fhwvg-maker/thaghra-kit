@@ -207,16 +207,39 @@ def monthly():
     print(report)
 
 
+def run_with_retries(fn, delays):
+    """يشغّل التقرير، ولو فشل ينتظر ويعيد عدة مرات موزّعة على ~ساعة.
+    ما يعلن الفشل إلا بعد ما تخلص كل المحاولات (عشان ما تجيك رسالة خطأ إلا لو الوضع فعلاً خربان)."""
+    last_err = None
+    for i, delay in enumerate(delays):
+        if delay:
+            print(f"ننتظر {delay // 60} دقيقة ونعيد المحاولة... ({i + 1} من {len(delays)})")
+            time.sleep(delay)
+        try:
+            fn()
+            return  # نجح، خلاص
+        except Exception as e:
+            last_err = e
+            print(f"فشلت المحاولة {i + 1}: {str(e)[:200]}")
+    raise last_err
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
+    fn = {"weekly": weekly, "monthly": monthly}.get(mode, daily)
     try:
-        {"weekly": weekly, "monthly": monthly}.get(mode, daily)()
+        if mode == "monthly":
+            # التقرير الشهري هو الأهم: عدة محاولات موزّعة على ~ساعة قبل ما نستسلم.
+            # الآن، ثم بعد 15، 15، 20 دقيقة = 4 محاولات كبيرة، وكل وحدة داخلها إعادة محاولة على Gemini.
+            run_with_retries(fn, [0, 15 * 60, 15 * 60, 20 * 60])
+        else:
+            fn()
     except Exception as e:
         # الفريق اليومي يشتغل بصمت: ما يرسل تليجرام أبداً، لا نجاح ولا خطأ.
-        # ننبّهك بالخطأ فقط للتقارير اللي تهمك (الشهري/الأسبوعي) عشان ما تتفاجأ إنها ما وصلت.
+        # ننبّهك بالخطأ فقط للتقارير اللي تهمك (الشهري/الأسبوعي)، ومرة وحدة بعد فشل كل المحاولات.
         if mode != "daily" and os.environ.get("TELEGRAM_BOT_TOKEN"):
             try:
-                dn.send_text(f"❌ فريق تطوير ثغرة ما قدر يشتغل ({mode}):\n{e}")
+                dn.send_text(f"❌ فريق تطوير ثغرة ما قدر يشتغل ({mode}) حتى بعد عدة محاولات:\n{e}")
             except Exception:
                 pass
         raise
