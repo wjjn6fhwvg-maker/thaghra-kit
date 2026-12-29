@@ -1,0 +1,36 @@
+name: news_reel_test
+
+# يدوي فقط (لا جدولة، لا نشر) — لتجربة شكل الريلز وتنزيله كـ artifact.
+# منفصل تماماً عن المهام القديمة؛ لا يلمس أي pipeline قائم.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: install deps
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ffmpeg fontconfig
+          pip install playwright
+          bash news_reel/setup_fonts.sh
+
+      - name: render still + video
+        run: |
+          python3 news_reel/news_reel.py       news_reel/sample.json out
+          python3 news_reel/news_reel_video.py news_reel/sample.json out
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: news-reel-preview
+          path: out/*
