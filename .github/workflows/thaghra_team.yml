@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: "0 23 * * *"     # كل يوم 2:00 الفجر بتوقيت الرياض: الفريق يدوّن ملاحظاته بصمت (ما يرسل تليجرام — يشتغل في الخفا ويجمّع للتقرير الشهري)
     - cron: "0 10 26 * *"    # يوم 26 من كل شهر: أمين المعرفة يقطّر السجل لذاكرة مؤسسية (memory.md) قبل التقرير
-    - cron: "0 10 27 * *"    # يوم 27 من كل شهر 1:00 الظهر الرياض: تنبيه تليجرام يطلب أرقام تيك توك قبل التقرير بأيام
+    - cron: "0 10 28 * *"    # يوم 28 من كل شهر 1:00 الظهر الرياض: تنبيه تليجرام يطلب أرقام تيك توك (28 = آخر يوم يجي في كل الشهور حتى فبراير)
     - cron: "17 10 1 * *"    # أول كل شهر 1:17 الظهر بتوقيت الرياض: تقرير الشهر على تليجرام (التقرير الوحيد اللي يوصلك)
     # (التقرير الأسبوعي موقوف؛ يبقى متاح يدوياً من Run workflow → weekly)
   workflow_dispatch:
@@ -48,7 +48,7 @@ jobs:
           GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          MODE: ${{ (github.event.schedule == '0 10 26 * *' || inputs.mode == 'memory') && 'memory' || (github.event.schedule == '0 10 27 * *' || inputs.mode == 'remind') && 'remind' || (github.event.schedule == '17 10 1 * *' || inputs.mode == 'monthly') && 'monthly' || (github.event.schedule == '43 9 * * 0' || inputs.mode == 'weekly') && 'weekly' || 'daily' }}
+          MODE: ${{ (github.event.schedule == '0 10 26 * *' || inputs.mode == 'memory') && 'memory' || (github.event.schedule == '0 10 28 * *' || inputs.mode == 'remind') && 'remind' || (github.event.schedule == '17 10 1 * *' || inputs.mode == 'monthly') && 'monthly' || (github.event.schedule == '43 9 * * 0' || inputs.mode == 'weekly') && 'weekly' || 'daily' }}
         run: python team/team.py "$MODE"
 
       - name: احفظ السجل
