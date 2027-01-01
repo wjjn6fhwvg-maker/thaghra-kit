@@ -19,6 +19,7 @@ import daily_news as dn  # نستخدم نفس دوال Gemini والأخبار 
 LOG = os.path.join(HERE, "log.md")
 DECISIONS = os.path.join(HERE, "decisions.md")
 MEMORY = os.path.join(HERE, "memory.md")  # الذاكرة المؤسسية المقطّرة (أمين المعرفة)
+STATE = os.path.join(HERE, "schedule_state.json")  # حالة الجدولة: يضمن عدم تكرار/فوات المهام الشهرية
 WEEKLY = os.path.join(HERE, "weekly")
 MONTHLY = os.path.join(HERE, "monthly")
 
@@ -302,9 +303,79 @@ def run_with_retries(fn, delays):
     raise last_err
 
 
+def _load_state():
+    try:
+        with open(STATE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_state(st):
+    try:
+        with open(STATE, "w", encoding="utf-8") as f:
+            json.dump(st, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print("تعذّر حفظ ملف الحالة:", str(e)[:200])
+
+
+def auto():
+    """النبضة اليومية الذكية — هي المشغّل الوحيد الموثوق.
+    بدل ما نعتمد على كرونات شهرية يتجاهلها GitHub، هذي النبضة تشتغل كل يوم
+    وتقرر حسب تاريخ الرياض نفسه ايش المطلوب، مع ملف حالة يضمن:
+      • ما تتكرر أي مهمة (لو اشتغلت النبضة مرتين في نفس اليوم)
+      • ما تُنسى أي مهمة (نافذة تعويض لو تأخرت النبضة أو فات يومها بالضبط)
+    """
+    now = datetime.datetime.utcnow() + datetime.timedelta(hours=3)  # توقيت الرياض (UTC+3، بدون صيفي)
+    today = now.strftime("%Y-%m-%d")
+    ym = now.strftime("%Y-%m")
+    dom = now.day
+    st = _load_state()
+    ran = []
+
+    # 1) اليومي: مرة واحدة لكل يوم رياض (يمنع تكرار النشر لو تعددت النبضات)
+    if st.get("last_daily") != today:
+        try:
+            daily()
+            st["last_daily"] = today; _save_state(st); ran.append("daily")
+        except Exception as e:
+            print("فشل اليومي (يعيد النبضة الجاية):", str(e)[:200])
+
+    # 2) أمين المعرفة: يوم 26-27، مرة كل شهر
+    if dom in (26, 27) and st.get("last_memory") != ym:
+        try:
+            condense()
+            st["last_memory"] = ym; _save_state(st); ran.append("memory")
+        except Exception as e:
+            print("فشل أمين المعرفة (يعيد ضمن النافذة):", str(e)[:200])
+
+    # 3) تنبيه الأرقام: من يوم 28 حتى نهاية الشهر، مرة كل شهر
+    if dom >= 28 and st.get("last_remind") != ym:
+        try:
+            remind()
+            st["last_remind"] = ym; _save_state(st); ran.append("remind")
+        except Exception as e:
+            print("فشل التنبيه (يعيد ضمن النافذة):", str(e)[:200])
+
+    # 4) التقرير الشهري: أيام 1-3 (نافذة تعويض)، مرة كل شهر، مع عدة محاولات
+    if dom in (1, 2, 3) and st.get("last_monthly") != ym:
+        try:
+            run_with_retries(monthly, [0, 15 * 60, 15 * 60, 20 * 60])
+            st["last_monthly"] = ym; _save_state(st); ran.append("monthly")
+        except Exception as e:
+            if os.environ.get("TELEGRAM_BOT_TOKEN"):
+                try:
+                    dn.send_text(f"❌ فريق تطوير ثغرة ما قدر يشتغل (التقرير الشهري) حتى بعد عدة محاولات:\n{e}")
+                except Exception:
+                    pass
+            # ما نحدّث الحالة عشان يعيد المحاولة النبضة الجاية ضمن أيام 1-3
+
+    print("auto شغّل:", ran or ["(لا شيء جديد اليوم)"])
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
-    fn = {"weekly": weekly, "monthly": monthly, "remind": remind, "memory": condense}.get(mode, daily)
+    fn = {"weekly": weekly, "monthly": monthly, "remind": remind, "memory": condense, "auto": auto}.get(mode, daily)
     try:
         if mode == "monthly":
             # التقرير الشهري هو الأهم: عدة محاولات موزّعة على ~ساعة قبل ما نستسلم.
