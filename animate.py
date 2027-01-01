@@ -1,7 +1,7 @@
 import json, sys, os, subprocess, shutil, tempfile
 from playwright.sync_api import sync_playwright
 FPS = 30
-DUR = {"hook": 4.2, "point": 3.9, "cta": 4.0}
+DUR = {"hook": 4.4, "point": 4.6, "cta": 4.4}  # 2027-01-01: أبطأنا شوي (كان 4.2/3.9/4.0) بناءً على ملاحظة متابع إن الفيديو سريع ما يلحق يقرأ — وقت مسك أطول للقراءة، والانتقالات نفسها
 from render import THEMES as RT, ICONS as RI
 THEMES = {k: {"a": v[0], "ag": v[1]} for k, v in RT.items()}
 JICONS = json.dumps({k: v.replace('/>', ' pathLength="1"/>') for k, v in RI.items()})
