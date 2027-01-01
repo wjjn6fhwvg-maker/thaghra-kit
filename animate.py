@@ -1,7 +1,17 @@
 import json, sys, os, subprocess, shutil, tempfile
 from playwright.sync_api import sync_playwright
 FPS = 30
-DUR = {"hook": 4.4, "point": 4.6, "cta": 4.4}  # 2027-01-01: أبطأنا شوي (كان 4.2/3.9/4.0) بناءً على ملاحظة متابع إن الفيديو سريع ما يلحق يقرأ — وقت مسك أطول للقراءة، والانتقالات نفسها
+# 2027-01-01: توقيت متكيّف — كل شريحة تاخذ وقتها حسب كمية نصّها (الكثيفة وقت أطول، الخفيفة أقصر)
+# بدل رقم ثابت، يحل «سريع على الكثيف» و«ممل على الخفيف» مع بعض. الصوت والصورة يتبعون نفس المدة تلقائياً.
+_DUR_BASE = {"hook": 3.6, "point": 3.2, "cta": 3.6}
+_DUR_CLAMP = {"hook": (4.2, 4.9), "point": (4.2, 6.2), "cta": (4.4, 6.5)}
+def slide_dur(s):
+    kind = s.get("kind", "point")
+    text = (str(s.get("title", "")) + " " + str(s.get("body", ""))).replace("\n", " ")
+    words = len([w for w in text.split() if w.strip()])
+    dur = _DUR_BASE.get(kind, 3.2) + 0.17 * words
+    lo, hi = _DUR_CLAMP.get(kind, (4.2, 6.2))
+    return round(max(lo, min(hi, dur)), 2)
 from render import THEMES as RT, ICONS as RI
 THEMES = {k: {"a": v[0], "ag": v[1]} for k, v in RT.items()}
 JICONS = json.dumps({k: v.replace('/>', ' pathLength="1"/>') for k, v in RI.items()})
@@ -188,7 +198,7 @@ def main(src, out):
     slug = post.get("slug", "post")
     theme = post.get("theme", "new")
     th = THEMES.get(theme, THEMES["new"])
-    slides = [dict(s, dur=DUR.get(s.get("kind", "point"), 3.9), **({"num": f"{int(s['num']):02d}"} if str(s.get("num", "")).isdigit() else {})) for s in post["slides"]]
+    slides = [dict(s, dur=slide_dur(s), **({"num": f"{int(s['num']):02d}"} if str(s.get("num", "")).isdigit() else {})) for s in post["slides"]]
     os.makedirs(out, exist_ok=True)
     tmp = tempfile.mkdtemp()
     page = (PAGE.replace("__ICONS__", JICONS).replace("__SLIDES__", json.dumps(slides, ensure_ascii=False)).replace("__THEME__", theme)
