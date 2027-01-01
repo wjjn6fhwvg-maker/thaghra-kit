@@ -190,6 +190,9 @@ def monthly():
     metrics = read(os.path.join(HERE, "metrics.md")).strip()
     # «فيه أرقام حقيقية» = عدّاد 3 خانات+ (مشاهدات/متابعين) أو نسبة عشرية (مصادر/احتفاظ)، مو أرقام القالب البنيوية (28، 0:0)
     has_metrics = bool(re.search(r"\d{3,}|\d+\.\d+", metrics.split("-->", 1)[-1])) if metrics else False
+    # أرقام المنافسين الحقيقية (يحدّثها صاحب القناة في team/competitors.md) — نفس منطق كشف الأرقام
+    competitors = read(os.path.join(HERE, "competitors.md")).strip()
+    has_comp = bool(re.search(r"\d{3,}|\d+\.\d+", competitors.split("-->", 1)[-1])) if competitors else False
     # منشورات الشهر الفعلية (شرائح + أغلفة) عشان التحليل يكون على محتوى حقيقي مو عناوين بس
     posts_full, month_images = recent_posts(days=32)
     memory_txt = read(MEMORY) or "ما فيه ذاكرة مقطّرة بعد"
@@ -201,11 +204,13 @@ def monthly():
            "3) ⚠️ أهم 3 مشاكل أو أنماط لا تزال موجودة وتحتاج حل (من ملاحظات الفريق" + (" والأرقام" if has_metrics else "") + ").\n"
            "4) 🎯 خطة الشهر الجاي: 3 أهداف واضحة وقابلة للتطبيق" + (" ومبنية على الأرقام" if has_metrics else "") + ".\n"
            "5) 🧱 وش نخلي زي ما هو (اللي ماشي صح).\n"
-           "وفي الآخر سطر: «قل لـ Claude: اعتمد الهدف 1 و 2 (مثلاً) وهو يطبقها».\n"
+           + ("6) 🥊 المنافسون: قارن أداءنا بأرقام المنافسين تحت، وش يشتغل لهم وما يشتغل لنا (أو العكس)، وفكرة وحدة نتعلمها منهم — مبنية على أرقامهم الحقيقية.\n" if has_comp else "")
+           + "وفي الآخر سطر: «قل لـ Claude: اعتمد الهدف 1 و 2 (مثلاً) وهو يطبقها».\n"
            "مهم جداً: لا تكرر أي اقتراح تطبّق أو تقرر من قبل. عندك تحت «القواعد المعتمدة» (اللي اتطبّقت فعلاً) و«القرارات» — أي شي موجود فيها وتم تنفيذه، تجاهله تماماً ولا تعيد اقتراحه، اذكره بس لو لا يزال فيه مشكلة فعلية. ركّز على الجديد واللي ما انحلّ.\n"
            + ("استخدم فقط الأرقام الموجودة في قسم «أرقام الأداء» تحت، ولا تخترع غيرها.\n" if has_metrics else "لا تخترع أرقام مشاهدات أو أداء، ما عندنا هالشهر؛ ركّز على المحتوى والتنويع.\n")
            + "لا تكرر نفس النقطة بصيغتين. بدون مقدمات.\n\n"
            "## أرقام الأداء (تيك توك، آخر ~28 يوم):\n" + (metrics if has_metrics else "ما فيه أرقام هالشهر.") +
+           "\n\n## أرقام المنافسين (تيك توك):\n" + (competitors if has_comp else "ما فيه أرقام منافسين هالشهر — لا تخترع أرقام عنهم.") +
            "\n\n## القواعد المعتمدة (اتطبّقت فعلاً — لا تعيد اقتراحها):\n" + approved_txt[-15000:] +
            "\n\n## قرارات صاحب القناة:\n" + (read(DECISIONS) or "ما فيه") +
            "\n\n## منشورات الشهر (فهرس):\n" + post_list +
@@ -230,6 +235,11 @@ def monthly():
             report = final
     except Exception:
         pass  # لو فشلت المراجعة، نرسل نسخة المدير زي ما هي
+    # 🩺 سطر صحة النظام: كم يوم فعلاً اتسجّل (يُحسب من السجل مباشرة، يكشف لو العمود الفقري كان متوقف)
+    rec_days = sorted(set(re.findall(r"(?m)^## (\d{4}-\d{2}-\d{2})\s*$", read(LOG) or "")))
+    days_recorded = len([d for d in rec_days if d >= start])
+    flag = "" if days_recorded >= 20 else " ⚠️ (أقل من المتوقع — يمكن النظام توقف فترة، شيّك Actions)"
+    report = report + f"\n\n———\n🩺 صحة النظام: الفريق سجّل {days_recorded} يوم خلال فترة التقرير.{flag}"
     os.makedirs(MONTHLY, exist_ok=True)
     open(os.path.join(MONTHLY, f"{now.strftime('%Y-%m')}.md"), "w", encoding="utf-8").write(report)
     if os.environ.get("TELEGRAM_BOT_TOKEN"):
@@ -278,7 +288,10 @@ def remind():
         "   • «شاهد الفيديو كاملاً» (%)\n"
         "   • معدل الاحتفاظ (عند أي ثانية ينسحبون)\n"
         "   • مصادر المشاهدة\n\n"
-        "📌 الخطوات: صوّرها ← أرسلها لـ Claude في الشات، وهو يحدّث الأرقام في team/metrics.md ← التقرير الشهري (أول الشهر) يطلع كامل بأرقام حقيقية.\n"
+        "4) 🥊 المنافسون (اختياري بس يقوّي التحليل): افتح حسابات المنافسين الأربعة وصوّر لكل واحد:\n"
+        "   • عدد المتابعين\n"
+        "   • أقوى 2-3 فيديوهات عندهم بمشاهداتها\n\n"
+        "📌 الخطوات: صوّرها ← أرسلها لـ Claude في الشات، وهو يحدّث الأرقام في team/metrics.md (وأرقام المنافسين في team/competitors.md) ← التقرير الشهري (أول الشهر) يطلع كامل بأرقام حقيقية.\n"
         "(لو ما وصلت أرقام، التقرير بيطلع بتحليل المحتوى بس بدون أرقام.)"
     )
     if os.environ.get("TELEGRAM_BOT_TOKEN"):
@@ -337,9 +350,26 @@ def auto():
     if st.get("last_daily") != today:
         try:
             daily()
-            st["last_daily"] = today; _save_state(st); ran.append("daily")
+            st["last_daily"] = today
+            st["daily_fail_streak"] = 0      # نجح → نصفّر عدّاد الفشل
+            st["daily_alerted"] = False
+            _save_state(st); ran.append("daily")
         except Exception as e:
-            print("فشل اليومي (يعيد النبضة الجاية):", str(e)[:200])
+            st["daily_fail_streak"] = st.get("daily_fail_streak", 0) + 1
+            _save_state(st)
+            print(f"فشل اليومي (محاولة {st['daily_fail_streak']} متتالية):", str(e)[:200])
+            # 🩺 سدّ عمى الأعطال: لو العمود الفقري وقف 3 مرات ورا بعض، نبّه مرة وحدة
+            if st["daily_fail_streak"] >= 3 and not st.get("daily_alerted") and os.environ.get("TELEGRAM_BOT_TOKEN"):
+                try:
+                    dn.send_text("⚠️ تنبيه صحة النظام\n\nفريق تطوير ثغرة توقف عن التسجيل اليومي "
+                                 f"{st['daily_fail_streak']} أيام متتالية.\n"
+                                 "الأسباب المحتملة: انتهت حصة Gemini المجانية، أو خطأ في الكود، أو GitHub Actions موقوف.\n"
+                                 "➡️ شيّك تبويب Actions في GitHub.\n"
+                                 "(لو ظل متوقف، التقرير الشهري بيطلع ضعيف.)")
+                    st["daily_alerted"] = True
+                    _save_state(st)
+                except Exception:
+                    pass
 
     # 2) أمين المعرفة: يوم 26-27، مرة كل شهر
     if dom in (26, 27) and st.get("last_memory") != ym:
