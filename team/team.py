@@ -18,6 +18,7 @@ import daily_news as dn  # نستخدم نفس دوال Gemini والأخبار 
 
 LOG = os.path.join(HERE, "log.md")
 DECISIONS = os.path.join(HERE, "decisions.md")
+MEMORY = os.path.join(HERE, "memory.md")  # الذاكرة المؤسسية المقطّرة (أمين المعرفة)
 WEEKLY = os.path.join(HERE, "weekly")
 MONTHLY = os.path.join(HERE, "monthly")
 
@@ -190,6 +191,7 @@ def monthly():
     has_metrics = bool(re.search(r"\d{3,}|\d+\.\d+", metrics.split("-->", 1)[-1])) if metrics else False
     # منشورات الشهر الفعلية (شرائح + أغلفة) عشان التحليل يكون على محتوى حقيقي مو عناوين بس
     posts_full, month_images = recent_posts(days=32)
+    memory_txt = read(MEMORY) or "ما فيه ذاكرة مقطّرة بعد"
     ask = ("أنت مدير «فريق تطوير ثغرة». هذا هو التقرير الوحيد (ألغينا الأسبوعي، فهذا يجمع كل شي الشهر). اكتبه لصاحب القناة بلهجة سعودية بسيطة ومختصرة، بهالترتيب بالضبط:\n"
            f"📅 تقرير شهر ثغرة ({start} إلى {now.strftime('%Y-%m-%d')})\n"
            + ("📊 الأداء بالأرقام (إلزامي، استخدم أرقام تيك توك تحت): أقوى وأضعف المواضيع بالأرقام، مصادر المشاهدة (For You مقابل بحث)، ونسبة الاحتفاظ/أول ثانية، مع ربط كل ملاحظة برقمها.\n" if has_metrics else "")
@@ -207,15 +209,57 @@ def monthly():
            "\n\n## قرارات صاحب القناة:\n" + (read(DECISIONS) or "ما فيه") +
            "\n\n## منشورات الشهر (فهرس):\n" + post_list +
            "\n\n## منشورات الشهر (شرائح + أغلفة مرفقة للتحليل):\n" + posts_full[:20000] +
-           "\n\n## ملاحظات الفريق اليومية هالشهر:\n" + log_txt +
+           "\n\n## الذاكرة المؤسسية المقطّرة (من أمين المعرفة — أهم مرجع للأنماط المتكررة والمجرّب):\n" + memory_txt +
+           "\n\n## ملاحظات الفريق اليومية هالشهر (تفاصيل حديثة):\n" + log_txt +
            "\n\n## تقارير الأسابيع (إن وجدت):\n" + weekly_txt[-15000:])
     img_parts = [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(b).decode()}} for b in month_images]
     report = gemini([{"text": ask}] + img_parts)
+    # رئيس التحرير (ناقد-مراجع): مراجعة نهائية قبل الإرسال — يحذف المكرر ويتأكد كل توصية مبنية على رقم/ملاحظة
+    try:
+        crit = ("أنت رئيس تحرير فريق ثغرة. راجع تقرير الشهر قبل ما يوصل صاحب القناة:\n"
+                "- احذف أي اقتراح مكرر أو مطبّق فعلاً (موجود في القواعد المعتمدة أو القرارات تحت).\n"
+                "- تأكد إن كل توصية مبنية على رقم حقيقي أو ملاحظة فعلية، مو كلام عام.\n"
+                "- خلّ نفس الترتيب والعناوين والإيموجي، بس أنظف وأدق وأقصر لو فيه حشو.\n"
+                "اطلع النسخة النهائية بس، بدون أي تعليق على مراجعتك.\n\n"
+                "## القواعد المعتمدة:\n" + approved_txt[-8000:] +
+                "\n\n## القرارات:\n" + (read(DECISIONS) or "ما فيه") +
+                "\n\n## التقرير المطلوب مراجعته:\n" + report)
+        final = gemini([{"text": crit}])
+        if final.strip():
+            report = final
+    except Exception:
+        pass  # لو فشلت المراجعة، نرسل نسخة المدير زي ما هي
     os.makedirs(MONTHLY, exist_ok=True)
     open(os.path.join(MONTHLY, f"{now.strftime('%Y-%m')}.md"), "w", encoding="utf-8").write(report)
     if os.environ.get("TELEGRAM_BOT_TOKEN"):
         dn.send_text("📅 " + report)
     print(report)
+
+
+def condense():
+    """أمين المعرفة: يقطّر سجل الفريق الطويل (log.md) في ذاكرة مؤسسية مركّزة (memory.md)،
+    عشان الملاحظات القديمة ما تضيع مع نمو السجل، والفريق يشتغل بذاكرة مشتركة نظيفة."""
+    log = read(LOG)
+    if not log.strip():
+        print("ما فيه سجل للتقطير")
+        return
+    prev = read(MEMORY)
+    ask = ("أنت «أمين المعرفة» في فريق تطوير ثغرة، مسؤول عن الذاكرة المؤسسية للفريق.\n"
+           "عندك الذاكرة المقطّرة الحالية + سجل ملاحظات الفريق. حدّث الذاكرة المقطّرة لتكون ملخّص مركّز ومنظّم (ما يكبر بلا داعي)، يغطي:\n"
+           "1) المشاكل المتكررة اللي طلعها الفريق (ومدى تكرارها)\n"
+           "2) اللي جُرّب أو تقرر فعلاً (عشان ما يعاد اقتراحه)\n"
+           "3) المشاكل المفتوحة اللي ما انحلّت لين الحين\n"
+           "4) أنماط وأفكار قوية تستاهل المتابعة\n"
+           "اكتبها منظّمة بعناوين، مختصرة، بلهجة سعودية بسيطة، بدون تكرار. هذي مرجع دائم فاحرص يكون نظيف ومفيد.\n\n"
+           "## الذاكرة المقطّرة الحالية:\n" + (prev or "(فاضية، ابنِها من الصفر)") +
+           "\n\n## سجل ملاحظات الفريق (الأحدث أهم):\n" + log[-60000:])
+    try:
+        mem = gemini([{"text": ask}])
+        if mem.strip():
+            open(MEMORY, "w", encoding="utf-8").write(mem)
+            print("✅ تم تحديث الذاكرة المؤسسية memory.md")
+    except Exception as e:
+        print("تعذّر تحديث الذاكرة هالمرة:", str(e)[:120])
 
 
 def remind():
@@ -260,7 +304,7 @@ def run_with_retries(fn, delays):
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "daily"
-    fn = {"weekly": weekly, "monthly": monthly, "remind": remind}.get(mode, daily)
+    fn = {"weekly": weekly, "monthly": monthly, "remind": remind, "memory": condense}.get(mode, daily)
     try:
         if mode == "monthly":
             # التقرير الشهري هو الأهم: عدة محاولات موزّعة على ~ساعة قبل ما نستسلم.
